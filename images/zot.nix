@@ -11,16 +11,51 @@
 # The registry path does NOT come from `name`/`tag` below -- those are internal
 # to the archive. It is <registry>/<namespace>/<attribute-name>, so this image
 # lands at .../zot because the overlay names it `ociImages.zot`.
+#
+# This file is evaluated once per published architecture and needs no
+# conditional for it. The flake takes the amd64 image from the native package
+# set and the arm64 one from `pkgsCross.aarch64-multiplatform`; every argument
+# below then resolves against whichever set it is, so `zot` is cross-compiled
+# in the second case and the derivation still builds on the amd64 builder --
+# that is what cross-compiling means in Nix, a `pkgsCross` derivation carries
+# the BUILD platform's `system`.
 {
   dockerTools,
   buildEnv,
   cacert,
+  go,
   zot,
 }:
 
 dockerTools.buildImage {
   name = "zot";
   tag = "latest";
+
+  # THE FIELD THAT LABELS THE INDEX ENTRY, and set explicitly on purpose.
+  #
+  # argunix pushes each per-arch slice with skopeo and then calls
+  # `oras manifest index create` with the resulting digests only --
+  # `create_index` in argunix-effects/src/multiarch.rs binds its own
+  # architecture value to `_arch` and throws it away -- so oras reads each
+  # platform out of the manifest's own config. This field is that config. The
+  # Nix system in the attribute path does not label anything.
+  #
+  # dockerTools would default this to `go.GOARCH` itself, which is why the
+  # same expression is used here. It is still written out rather than left to
+  # the default, because the default is resolved inside nixpkgs and nothing
+  # guarantees it reads `go` from the TARGET set rather than from
+  # `buildPackages`. If it ever read the latter, an arm64 image would be
+  # labelled amd64 -- and that failure is silent: the index assembles, looks
+  # correct, and serves the wrong binary to every arm64 consumer.
+  #
+  # `go.GOARCH` and not `stdenv.hostPlatform.linuxArch`: the former is the
+  # OCI/Docker spelling (amd64, arm64), the latter is the kernel's (x86,
+  # arm64) and would be wrong on amd64.
+  #
+  # Nothing in Nix cross-checks this value against the contents. That is what
+  # tests/image-structure.nix is for -- it reads the ELF machine type of the
+  # binary in the layers and compares it with this label.
+  architecture = go.GOARCH;
 
   copyToRoot = buildEnv {
     name = "zot-image-root";
