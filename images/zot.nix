@@ -50,7 +50,8 @@ dockerTools.buildImage {
   #
   # `go.GOARCH` and not `stdenv.hostPlatform.linuxArch`: the former is the
   # OCI/Docker spelling (amd64, arm64), the latter is the kernel's (x86,
-  # arm64) and would be wrong on amd64.
+  # arm64) and would be wrong on amd64. Referencing it does not build Go or
+  # put it in the closure -- it is a passthru string, read at evaluation time.
   #
   # Nothing in Nix cross-checks this value against the contents. That is what
   # tests/image-structure.nix is for -- it reads the ELF machine type of the
@@ -85,5 +86,25 @@ dockerTools.buildImage {
     Env = [ "SSL_CERT_FILE=/etc/ssl/certs/ca-bundle.crt" ];
   };
 
-  meta.image-format = "docker";
+  meta = {
+    image-format = "docker";
+
+    # The architectures this image is published for, as Nix systems. The
+    # flake reads this to decide which package set to build each slice from
+    # and which attribute paths to expose; argunix then groups the
+    # same-named jobs into one index, one platform entry per system here.
+    #
+    # Nix systems rather than OCI architectures, because the flake needs them
+    # to pick an attribute path and a `pkgsCross` set. Every system named here
+    # must appear in the flake's `targets` table, and in the coordinator's
+    # `services.argunix.systems`.
+    #
+    # Dropping a system later is safe in a way it was not before the
+    # single-arch index change: one platform fewer in the same kind of
+    # object, rather than an index turning back into a bare manifest.
+    image-systems = [
+      "x86_64-linux"
+      "aarch64-linux"
+    ];
+  };
 }

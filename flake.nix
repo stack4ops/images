@@ -28,20 +28,37 @@
   outputs =
     inputs:
     let
+      lib = inputs.nixpkgs.lib;
+
+      # Imported here and exported below, rather than reached through
+      # `inputs.self.overlays.default`.
+      #
+      # That indirection is free while every output is a plain attribute,
+      # because attributes are lazy. It stops being free as soon as anything
+      # has to be computed before the output attrset exists: `self` then needs
+      # the outputs that need `self`. An earlier version of this file wrapped
+      # the whole attrset in a condition and evaluation failed with "infinite
+      # recursion" pointing right at the overlays line, with
+      # `call-flake.nix`'s `outputs // { sourceInfo = ... }` in the trace.
+      #
+      # Importing the file directly removes the dependency on `self`
+      # altogether, so the cycle cannot form however the outputs are shaped.
+      # Reaching through `self` for something defined in this very file buys
+      # nothing in the first place.
+      imageOverlay = import ./overlay.nix;
+
       # THE ONLY SYSTEM ANYTHING IS BUILT ON.
       #
-      # There is no `systems` list any more, and the `eachSystem` helper is
-      # gone with it. The two systems this flake publishes under are no longer
-      # symmetric, so a helper that treats them alike was actively harmful:
-      # with `aarch64-linux` in the list it also produced
-      # `checks.aarch64-linux.*` and `devShells.aarch64-linux.*`, which are
-      # real aarch64 derivations. With no native aarch64 builder enrolled,
-      # those land in `SkippedNoBuilder`, which counts as interrupted, which
-      # turns `argunix: evaluation` to Error -- permanently red, on the one
-      # status that gates merges.
+      # Every image, for every architecture, is produced here: a foreign
+      # architecture by cross-compiling its contents, not by emulating the
+      # build. `targets` below is what makes that true.
       #
-      # Only `packages` is published per architecture now. Everything else
-      # stays here.
+      # Only `packages` is published per architecture. `checks` and
+      # `devShells` stay on this system, because an aarch64 check would be a
+      # real aarch64 derivation, and with no native aarch64 builder enrolled
+      # it lands in `SkippedNoBuilder`, which counts as interrupted, which
+      # turns `argunix: evaluation` to Error. Permanently red, on the one
+      # status that gates merges.
       buildSystem = "x86_64-linux";
 
       # One nixpkgs instance. Order is load-bearing: the image overlay
@@ -51,71 +68,140 @@
         system = buildSystem;
         overlays = [
           inputs.stack4ops-pkgs.overlays.default
-          inputs.self.overlays.default
+          imageOverlay
         ];
       };
 
-      # The aarch64 images, cross-compiled from this same x86_64 host rather
-      # than built natively or under emulation.
+      # The systems an image may be published for, each with the package set
+      # its contents come from and the OCI architecture its manifests carry.
       #
-      # Nothing extra is exported for this: overlays propagate into
-      # `pkgsCross`, so the `ociImages` defined in overlay.nix exist here too,
-      # with their contents resolved against the aarch64 target.
+      # `x86_64-linux` is native; everything else is a `pkgsCross` entry, so
+      # its derivations still carry the BUILD platform's system and run on the
+      # amd64 builder. `pkgsCross` is keyed by cross-system name rather than
+      # by Nix system tuple, which is why the mapping is spelled out instead
+      # of derived.
       #
-      # ONE THING TO VERIFY BEFORE RELYING ON IT, because nixpkgs' dockerTools
-      # decides it and not this file: that the resulting derivation builds on
-      # x86_64 rather than needing an aarch64 builder.
+      # `ociArch` duplicates what `oci_arch` does inside argunix. It is here
+      # because the structure checks need the string as a literal to assert
+      # against, and reading it back out of the image under test would make
+      # the assertion circular.
       #
-      #   nix eval .#packages.aarch64-linux.zot.system
+      # Adding an architecture is one entry here plus the system in the
+      # relevant image's `meta.image-systems`. The coordinator's
+      # `services.argunix.systems` has to name every system in this table, or
+      # argunix never evaluates those attributes and the index silently comes
+      # out with fewer platforms than the flake describes.
+      targets = {
+        "x86_64-linux" = {
+          pkgs = pkgs;
+          ociArch = "amd64";
+        };
+        "aarch64-linux" = {
+          pkgs = pkgs.pkgsCross.aarch64-multiplatform;
+          ociArch = "arm64";
+        };
+      };
+
+      publishedSystems = lib.attrNames targets;
+
+      # The systems one image asks to be published for. Unset means this
+      # system only: a new image is amd64 until it says otherwise, which
+      # shows up honestly as one job in the eval table rather than silently
+      # missing a platform.
+      systemsOf = img: img.meta.image-systems or [ buildSystem ];
+
+      # An image naming a system `targets` does not cover would otherwise be
+      # ignored without a word -- `packages` is built by iterating the table,
+      # so an unknown system is simply never visited. Fail the evaluation
+      # instead.
+      declaredSystems = lib.unique (lib.concatMap systemsOf (lib.attrValues pkgs.ociImages));
+      unknownSystems = lib.subtractLists publishedSystems declaredSystems;
+
+      # Threaded through the outputs it protects, not applied to the whole
+      # attrset. Wrapping everything would mean a consumer who only wants
+      # `overlays.default` still pays to evaluate every image -- and, if the
+      # overlay were reached through `inputs.self`, would deadlock outright.
+      assertKnownSystems =
+        value:
+        if unknownSystems == [ ] then
+          value
+        else
+          throw ''
+            images: these systems appear in an image's meta.image-systems but
+            are not in the flake's `targets` table: ${lib.concatStringsSep ", " unknownSystems}
+
+            Add an entry to `targets` giving the package set the contents come
+            from and the OCI architecture its manifests carry, and make sure
+            the coordinator's services.argunix.systems lists the system too.
+          '';
+
+      # The images published for one system, taken from that system's own
+      # package set.
+      imagesFor =
+        system:
+        lib.filterAttrs (
+          _: img: builtins.elem system (systemsOf img)
+        ) targets.${system}.pkgs.ociImages;
+
+      # One structure check per system zot is published for, so a
+      # cross-compiled archive is held to the same assertions as the native
+      # one -- including that its `architecture` label matches the ELF
+      # machine type of the binary in its layers, which is the one failure
+      # cross-compiling introduces and nothing else catches.
       #
-      # It has to print "x86_64-linux". If it prints "aarch64-linux", then
-      # dockerTools took its image-assembly tooling from the target set rather
-      # than from `buildPackages`, and the fix belongs in overlay.nix: build
-      # with the NATIVE `pkgs.dockerTools`, pass the contents from
-      # `pkgs.pkgsCross.aarch64-multiplatform`, and set `architecture =
-      # "arm64"` explicitly.
+      # These are x86_64 derivations whatever archive they read: the check
+      # unpacks a tarball and reads bytes, so it needs no builder of the
+      # target architecture. That is what makes verifying the arm64 label
+      # possible in CI at all.
       #
-      # Either way the index comes out right. argunix pushes each slice with
-      # skopeo and then calls `oras manifest index create` with the resulting
-      # digests only -- `create_index` in argunix-effects/src/multiarch.rs
-      # binds its own architecture value to `_arch` and discards it -- so oras
-      # reads each platform out of the manifest's own config. The Nix system in
-      # the attribute path does not label the index; the image config does.
-      crossPkgs = pkgs.pkgsCross.aarch64-multiplatform;
+      # Driven by zot's own `meta.image-systems`, so adding a system adds its
+      # check. Only zot, because tests/image-structure.nix asserts zot's
+      # entrypoint, port and CA bundle; it is not a generic image check.
+      zotStructureChecks = lib.listToAttrs (
+        map (
+          system:
+          let
+            t = targets.${system};
+          in
+          lib.nameValuePair "zot-image-structure-${t.ociArch}" (
+            pkgs.callPackage ./tests/image-structure.nix {
+              ociImages = t.pkgs.ociImages;
+              expectArchitecture = t.ociArch;
+            }
+          )
+        ) (systemsOf pkgs.ociImages.zot)
+      );
     in
     {
       # Images only. This overlay does NOT stand on its own: it builds from
       # `zot`, which stack4ops/pkgs provides, so a consumer applies both, in
       # this order. See overlay.nix.
-      overlays.default = import ./overlay.nix;
+      overlays.default = imageOverlay;
 
-      # Attribute names here become registry image names: an image exposed as
-      # `zot` lands at <registry>/<namespace>/zot. Since this repository
+      # Attribute names here become registry image names: an image exposed
+      # as `zot` lands at <registry>/<namespace>/zot. Since this repository
       # exposes nothing but images, the names can be plain -- the `zot-bin`
       # suffix that used to be needed disappeared with the split.
       #
       # No `packages.default`. Aliasing an image to `default` would inherit
-      # its meta.image-format and get the same artefact pushed a second time
-      # under the name "default"; and there is no non-image output left here
-      # to point it at instead. Build by name: `nix build .#zot`.
+      # its meta.image-format and get the same artefact pushed a second
+      # time under the name "default"; and there is no non-image output
+      # left here to point it at instead. Build by name: `nix build .#zot`.
       #
-      # THE SAME LEAF NAMES UNDER BOTH SYSTEMS ARE WHAT CREATE THE INDEX.
-      # argunix groups image jobs by attribute name and fans in once at least
-      # two members have built (`classify` in
-      # argunix-daemon/src/multiarch.rs). One attribute alone is pushed as a
-      # single manifest, with no index at all.
-      #
-      # And `services.argunix.systems` on the coordinator has to name both
-      # systems, or the aarch64 attribute is never evaluated and the result is
-      # a silent single-arch push.
-      packages.${buildSystem} = pkgs.ociImages;
-      packages.aarch64-linux = crossPkgs.ociImages;
+      # The SAME LEAF NAME UNDER SEVERAL SYSTEMS IS WHAT FILLS THE INDEX.
+      # argunix groups image jobs by attribute name and assembles one OCI
+      # index from the group, one platform entry per member. Since the
+      # single-arch index change it does that for a lone member too, so an
+      # image published for one system is still an index -- adding an
+      # architecture later adds a platform and changes nothing else.
+      packages = assertKnownSystems (lib.genAttrs publishedSystems imagesFor);
 
       devShells.${buildSystem}.default = pkgs.mkShell {
         packages = [
           # oras is the tool for the referrers work this registry exists to
-          # exercise: `oras discover` lists artifacts attached to a manifest,
-          # `oras pull` fetches one. regctl alone does not cover it.
+          # exercise: `oras discover` lists artifacts attached to a
+          # manifest, `oras pull` fetches one. regctl alone does not cover
+          # it.
           pkgs.oras
           pkgs.regctl
           pkgs.skopeo
@@ -124,63 +210,38 @@
           pkgs.go-containerregistry
           pkgs.jq
           # Signing the pushed digests and attesting the SBOM, until that
-          # moves into argunix. `cosign signing-config create` is what turns
-          # off the transparency log and the timestamp authority, which is
-          # what makes key-based signing usable here at all.
+          # moves into argunix. `cosign signing-config create` is what
+          # turns off the transparency log and the timestamp authority,
+          # which is what makes key-based signing usable here at all.
           pkgs.cosign
-          pkgs.crun
         ];
       };
 
-      # Checks stay on the build system, all of them. See `buildSystem` above
-      # for why there is no `checks.aarch64-linux`.
-      checks.${buildSystem} = {
-        # Derivation-level assertions on the archive this repository
-        # publishes. No VM and no KVM, so it runs on the dev instance's
-        # builder -- which is why it exists: shipping an image with a broken
-        # entrypoint or a shell in it is worse than shipping it behaviourally
-        # untested.
-        zot-image-structure = pkgs.callPackage ./tests/image-structure.nix { };
-
-        # The same structural assertions against the CROSS-COMPILED archive.
+      checks.${buildSystem} = assertKnownSystems ({
+        # zot-image-runtime exercises the ARTEFACT end to end through an
+        # OCI runtime: skopeo converts the published docker-archive to an
+        # OCI layout, umoci unpacks it into a bundle whose config.json
+        # comes from the IMAGE config, and crun runs it. Push, attach a
+        # referrer, read it back through the native endpoint, restart,
+        # confirm the data survived.
         #
-        # This is the check that catches the one failure mode cross-compiling
-        # introduces. `architecture` in the image config is an assertion, not
-        # a derivation: set it to "arm64" with amd64 contents and the index
-        # looks correct while serving the wrong binary, and nothing in Nix
-        # complains. An amd64 derivation reading an arm64 archive catches it.
+        # This replaces the Docker-in-a-VM test it grew out of. That one
+        # used runNixOSTest, which is VM-based, so it needed /dev/kvm -- and
+        # a shared-vCPU cloud instance may not expose the device at all, so
+        # the check sat unscheduled rather than failing fast. crun needs
+        # only `uid-range`, and crucially NOT `nixos-test`, so it is not
+        # subject to the rule that `nixos-test` counts only on a builder
+        # whose native system matches.
         #
-        # For that to be true, image-structure.nix has to assert on the pair:
-        # that the config's `architecture` is what the attribute claims, AND
-        # that the zot binary in the layers is an ELF of the matching machine
-        # type. Asserting only the config field would make this check pass on
-        # exactly the mistake it exists to find.
-        zot-image-structure-aarch64 = pkgs.callPackage ./tests/image-structure.nix {
-          ociImages = crossPkgs.ociImages;
-          expectArchitecture = "arm64";
-        };
-
-        # zot-image-runtime exercises the ARTEFACT end to end through an OCI
-        # runtime: skopeo converts the published docker-archive to an OCI
-        # layout, umoci unpacks it into a bundle whose config.json comes from
-        # the IMAGE config, and crun runs it. Push, attach a referrer, read it
-        # back through the native endpoint, restart, confirm the data survived.
+        # It is also the closer test of the two: the consumer that matters
+        # is Kubernetes, which runs containerd with runc or crun, not
+        # Docker.
         #
-        # This replaces the Docker-in-a-VM test it grew out of. That one used
-        # runNixOSTest, which is VM-based, so it needed /dev/kvm -- and a
-        # shared-vCPU cloud instance may not expose the device at all, so the
-        # check sat unscheduled rather than failing fast. crun needs only
-        # `uid-range`, and crucially NOT `nixos-test`, so it is not subject to
-        # the rule that `nixos-test` counts only on a builder whose native
-        # system matches.
-        #
-        # It is also the closer test of the two: the consumer that matters is
-        # Kubernetes, which runs containerd with runc or crun, not Docker.
-        #
-        # Note that a red check does NOT hold back the push: argunix publishes
-        # an image when its own job succeeds, and checks are separate
-        # top-level jobs.
+        # Note that a red check does NOT hold back the push: argunix
+        # publishes an image when its own job succeeds, and checks are
+        # separate top-level jobs.
         zot-image-runtime = pkgs.callPackage ./tests/image-runtime.nix { };
-      };
+      }
+      // zotStructureChecks);
     };
 }

@@ -21,9 +21,18 @@ final: prev: {
   # replacing their set -- but only if the other one does the same. An overlay
   # that assigns `ociImages` flat drops whatever came before it, so ordering
   # matters if further image sets ever land in this repository.
+  #
+  # Adding an image is one line here. Which architectures it is published for
+  # is declared in the image's own file, as `meta.image-systems`, so the flake
+  # needs no change either.
   ociImages = (prev.ociImages or { }) // {
     # final.callPackage, not prev: `zot` comes from the package overlay, and
     # final is where overlays see each other's results.
     zot = final.callPackage ./images/zot.nix { };
+
+    # A trivial image for exercising the pipeline itself -- index assembly,
+    # per-arch SBOMs, retention, signing -- without pushing zot through for
+    # every experiment.
+    hello = final.callPackage ./images/hello.nix { };
   };
 }
