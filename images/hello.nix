@@ -144,10 +144,19 @@ dockerTools.buildImage {
     homepage = "https://github.com/stack4ops/images";
     license = "MIT";
 
+    # One architecture, but still an index. That combination is the whole
+    # point of this image: it is the only thing in the repository that
+    # exercises argunix's single-arch fan-in, and it does so on every push,
+    # at a build time nobody cares about.
+    #
+    # Without prefer-index a lone image keeps the per-job push and lands as
+    # a bare manifest, which is the default and what every image did before
+    # the option existed.
+    prefer-index = true;
+
     # Deliberately one architecture, while zot has two. Every evaluation then
-    # exercises both fan-in paths: this image the single-arch index, zot the
-    # multi-arch one. The code that assembles a one-entry index gets tested on
-    # every push, on the image whose build time nobody cares about.
+    # covers both fan-in paths: this image the one-entry index, zot the
+    # multi-arch one.
     #
     # Add "aarch64-linux" here to turn it into the multi-arch case for an
     # experiment; it needs no change anywhere else.

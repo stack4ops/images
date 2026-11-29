@@ -89,6 +89,20 @@ dockerTools.buildImage {
   meta = {
     image-format = "docker";
 
+    # Publish as an OCI index even when only one system is listed below.
+    #
+    # Opt-in in argunix, and off by default, because the two shapes are not
+    # interchangeable for consumers: a bare manifest is pulled by any host
+    # regardless of architecture, while an index is matched against the host
+    # platform. An amd64-only image that was pullable on an arm64 host stops
+    # being so once it is an index.
+    #
+    # Set here so this image's shape does not depend on how many systems
+    # `image-systems` happens to list. Drop aarch64 from that list and a tag
+    # still resolves to an index with one entry, so the signatures, admission
+    # policies and pinned digests taken against it keep working.
+    prefer-index = true;
+
     # The architectures this image is published for, as Nix systems. The
     # flake reads this to decide which package set to build each slice from
     # and which attribute paths to expose; argunix then groups the
