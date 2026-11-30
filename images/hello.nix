@@ -152,7 +152,7 @@ dockerTools.buildImage {
     # Without prefer-index a lone image keeps the per-job push and lands as
     # a bare manifest, which is the default and what every image did before
     # the option existed.
-    # prefer-index = true;
+    prefer-index = true;
 
     # Deliberately one architecture, while zot has two. Every evaluation then
     # covers both fan-in paths: this image the one-entry index, zot the
