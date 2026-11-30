@@ -101,7 +101,7 @@ dockerTools.buildImage {
     # `image-systems` happens to list. Drop aarch64 from that list and a tag
     # still resolves to an index with one entry, so the signatures, admission
     # policies and pinned digests taken against it keep working.
-    prefer-index = true;
+    # prefer-index = true;
 
     # The architectures this image is published for, as Nix systems. The
     # flake reads this to decide which package set to build each slice from
