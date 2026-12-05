@@ -5,6 +5,7 @@
     "config:recommended"
   ],
   "rebaseWhen": "behind-base-branch",
+  "automergeStrategy": "rebase",
   "nix": {
     "enabled": true
   },
