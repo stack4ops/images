@@ -1,22 +1,31 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Self-contained: no shared preset. The global config on argunixdev says which repositories and which commands are allowed, this file says what to update.",
-  "extends": ["config:recommended"],
+  "extends": [
+    "config:recommended"
+  ],
+  "rebaseWhen": "behind-base-branch",
   "nix": {
     "enabled": true
   },
   "lockFileMaintenance": {
     "description": "Nightly. This repository consumes stack4ops/pkgs, and flake.lock is the only place that dependency is expressed -- the flake input tracks a branch, so there is no version string for Renovate to bump. The service runs once at 02:17 and handles pkgs in the same run, but a pkgs bump only lands after its build and automerge, so it reaches this repository the following night. Automerge stays off until signing moves into argunix: every lock bump produces a new image digest, and each new digest needs its signature, SBOM and VEX attached by hand.",
     "enabled": true,
-    "schedule": ["before 4am"],
+    "schedule": [
+      "before 4am"
+    ],
     "automerge": false
   },
   "packageRules": [
     {
-      "description": "Flake input switching to a new release branch (e.g. nixos-26.05 -> nixos-26.11): PR only, never automerge. Does not apply to lockFileMaintenance, whose update type is its own.",
-      "matchManagers": ["nix"],
-      "matchUpdateTypes": ["major", "minor", "patch"],
-      "automerge": false
+      "description": "No release branch switch for nixpkgs (e.g. nixos-26.05 -> nixos-26.11). It is done by hand, together with the host that tracks the release. Renovate also fails to rewrite the ref in flake.nix ('Value is not updated'), so leaving it on only produces a failing branch every night. lockFileMaintenance is not affected: it runs nix flake update and does not touch flake.nix.",
+      "matchManagers": [
+        "nix"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     }
   ]
 }
