@@ -9,12 +9,12 @@
     "enabled": true
   },
   "lockFileMaintenance": {
-    "description": "Nightly. This repository consumes stack4ops/pkgs, and flake.lock is the only place that dependency is expressed -- the flake input tracks a branch, so there is no version string for Renovate to bump. The service runs once at 02:17 and handles pkgs in the same run, but a pkgs bump only lands after its build and automerge, so it reaches this repository the following night. Automerge stays off until signing moves into argunix: every lock bump produces a new image digest, and each new digest needs its signature, SBOM and VEX attached by hand.",
+    "description": "Nightly. This repository consumes stack4ops/pkgs, and flake.lock is the only place that dependency is expressed -- the flake input tracks a branch, so there is no version string for Renovate to bump. The service runs once at 02:17 and handles pkgs in the same run, but a pkgs bump only lands after its build and automerge, so it reaches this repository the following night. Automerged: argunix: evaluation is the gate, every image built from main is signed, and whether it may run is decided by admission policy, not by the merge.",
     "enabled": true,
     "schedule": [
       "before 4am"
     ],
-    "automerge": false
+    "automerge": true
   },
   "packageRules": [
     {
