@@ -20,6 +20,7 @@
 # that is what cross-compiling means in Nix, a `pkgsCross` derivation carries
 # the BUILD platform's `system`.
 {
+  lib,
   dockerTools,
   buildEnv,
   cacert,
@@ -101,7 +102,7 @@ dockerTools.buildImage {
     # `image-systems` happens to list. Drop aarch64 from that list and a tag
     # still resolves to an index with one entry, so the signatures, admission
     # policies and pinned digests taken against it keep working.
-    # prefer-index = true;
+    prefer-index = true;
 
     # The architectures this image is published for, as Nix systems. The
     # flake reads this to decide which package set to build each slice from
@@ -119,6 +120,24 @@ dockerTools.buildImage {
     image-systems = [
       "x86_64-linux"
       "aarch64-linux"
+    ];
+
+    # Extra registry tags, pushed by argunix on the default branch only, next
+    # to the branch, `latest` and `sha-<short>` tags.
+    #
+    # Derived from the packaged zot rather than written out, so a Renovate bump
+    # of the pkgs input moves the tags with it and nothing here needs editing.
+    # `zot` is this file's argument, i.e. the native package for amd64 and the
+    # `pkgsCross` one for arm64; both carry the same version, so every slice
+    # declares the same tags, which argunix requires before it puts them on the
+    # index. Should they ever differ, the index is published without them.
+    #
+    # These tags MOVE: a rebuild of the same zot version against a newer
+    # nixpkgs (a patched Go toolchain, say) is a new digest under the same tag.
+    # Pin `sha-<short>` or a digest where a reference must never change.
+    image-tags = [
+      zot.version # e.g. "2.1.5"
+      (lib.versions.majorMinor zot.version) # e.g. "2.1"
     ];
   };
 }
