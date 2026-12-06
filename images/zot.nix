@@ -26,6 +26,7 @@
   cacert,
   go,
   zot,
+  zot-sbom,
 }:
 
 dockerTools.buildImage {
@@ -59,15 +60,28 @@ dockerTools.buildImage {
   # binary in the layers and compares it with this label.
   architecture = go.GOARCH;
 
+  # `zot-sbom` is the CycloneDX document of the modules linked into `zot`,
+  # built by the pkgs flake as a derivation of its own. It resolves against
+  # the same package set as `zot`, so each slice ships the SBOM of exactly the
+  # binary next to it -- the arm64 one names the cross-compiled store path.
+  #
+  # Listing it here is all argunix needs: its SBOM generation finds
+  # `/nix/store/<hash>-zot-sbom-*/sboms/zot.json` in the layers, follows its
+  # `metadata.component.name` to the zot store path and lists that document's
+  # components for it ahead of what its Go analyzer reads from the binary.
+  # Linking `/sboms` also puts the file at `/sboms/zot.json` in the image,
+  # where other scanners (DevGuard's among them) look by default.
   copyToRoot = buildEnv {
     name = "zot-image-root";
     paths = [
       zot
+      zot-sbom
       cacert
     ];
     pathsToLink = [
       "/bin"
       "/etc"
+      "/sboms"
     ];
   };
 
