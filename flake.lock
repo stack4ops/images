@@ -29,11 +29,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796582865,
-        "narHash": "sha256-dcoulWKq5L1UI3FQqSV/nkJMMNSL3emaGGYqpt9NjkY=",
+        "lastModified": 1796673566,
+        "narHash": "sha256-K9q1nuS+Ll6n6MoTPcGxbfx0177FmpuVg6Q5dPwV4VQ=",
         "owner": "stack4ops",
         "repo": "pkgs",
-        "rev": "88516c0d648947f5aa2f760b874d35203cae964a",
+        "rev": "0020b851074e0b635c7171e7ded3f5576a00a6be",
         "type": "github"
       },
       "original": {
