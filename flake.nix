@@ -2,27 +2,32 @@
   description = "stack4ops OCI images (argunix-compatible)";
 
   inputs = {
-    # Pinned to the release the consuming host tracks.
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-
     # The packages the images are built from, plus their NixOS modules.
-    #
-    # `follows` matters here: this flake applies the overlay from there to its
-    # OWN nixpkgs, so the nixpkgs pinned over there is never used for
-    # anything. Without the follows it would still be fetched and recorded in
-    # flake.lock, leaving a second nixpkgs node that drifts from this one
-    # while changing nothing. With it, there is exactly one pin -- the one on
-    # the line above.
     #
     # Deliberately NOT re-exported from this flake. A consumer who wants
     # `services.zot` takes the module from stack4ops/pkgs directly. Passing it
     # through here would mean two lock files to bump for one zot update, with
     # the system pointing at the older version in between and nothing turning
     # red to say so.
-    stack4ops-pkgs = {
-      url = "github:stack4ops/pkgs";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    stack4ops-pkgs.url = "github:stack4ops/pkgs";
+
+    # No pin of our own: nixpkgs is whatever stack4ops/pkgs locked.
+    #
+    # The follows points this way round on purpose. stack4ops/pkgs is where
+    # nixpkgs gets bumped (it tracks nixos-unstable), where zot and its
+    # tooling are tested against that bump, and where the cross toolchain is
+    # built as its own job (`zot-aarch64-toolchain`) so it lands in the binary
+    # cache. Those cached paths are only reusable here if this flake evaluates
+    # the very same nixpkgs revision. With a separate pin, even one following
+    # the same branch, the two locks drift, every derivation hash changes, and
+    # the aarch64 Go toolchain gets rebuilt from source on every image build.
+    #
+    # Bumping nixpkgs for the images is therefore just bumping stack4ops-pkgs:
+    #   nix flake update stack4ops-pkgs
+    #
+    # Stability does not come from this pin. Builds track the edge,
+    # integration tests catch breakage, and deployments pin image digests.
+    nixpkgs.follows = "stack4ops-pkgs/nixpkgs";
   };
 
   outputs =
