@@ -1,5 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "timezone": "Europe/Berlin",
   "description": "Self-contained: no shared preset. The global config on argunixdev says which repositories and which commands are allowed, this file says what to update.",
   "extends": [
     "config:recommended"
@@ -10,23 +11,9 @@
     "enabled": true
   },
   "lockFileMaintenance": {
-    "description": "Nightly. This repository consumes stack4ops/pkgs, and flake.lock is the only place that dependency is expressed -- the flake input tracks a branch, so there is no version string for Renovate to bump. The service runs once at 02:17 and handles pkgs in the same run, but a pkgs bump only lands after its build and automerge, so it reaches this repository the following night. Automerged: argunix: evaluation is the gate, every image built from main is signed, and whether it may run is decided by admission policy, not by the merge.",
+    "description": "The only update this repository gets. Its one input, stack4ops/pkgs, tracks a branch, and nixpkgs follows the one locked there, so flake.lock is where every change arrives: zot, nixpkgs (nixos-unstable, weekly in pkgs) and the vulnerability database behind the VEX (daily in pkgs). Runs in the second Renovate run at 04:17, two hours after the 02:17 run in which stack4ops/pkgs gets its updates, build and automerge, so they land here the same night. Automerged: argunix: evaluation is the gate, every image built from main is signed, and whether it may run is decided by admission policy, not by the merge.",
     "enabled": true,
-    "schedule": [
-      "before 4am"
-    ],
+    "schedule": ["after 4am and before 6am"],
     "automerge": true
-  },
-  "packageRules": [
-    {
-      "description": "No release branch switch for nixpkgs (e.g. nixos-26.05 -> nixos-26.11). It is done by hand, together with the host that tracks the release. Renovate also fails to rewrite the ref in flake.nix ('Value is not updated'), so leaving it on only produces a failing branch every night. lockFileMaintenance is not affected: it runs nix flake update and does not touch flake.nix.",
-      "matchManagers": [
-        "nix"
-      ],
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "enabled": false
-    }
-  ]
+  }
 }
