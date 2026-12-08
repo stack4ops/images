@@ -48,11 +48,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1796743494,
-        "narHash": "sha256-9Jk2eAR3HVSRjy3z+qNkbox5PlBp3vPbkdrqarKnynE=",
+        "lastModified": 1796744301,
+        "narHash": "sha256-4k2Rb6s6gUbOoJWvLz5WNZ9ZwWzBtPdPsI0rDdIJ7vc=",
         "owner": "stack4ops",
         "repo": "pkgs",
-        "rev": "cb71d9da429d55d8ec5c60e8574323f3af381b9a",
+        "rev": "c777ce071f8329b7fa350f18e914f196185678ec",
         "type": "github"
       },
       "original": {
