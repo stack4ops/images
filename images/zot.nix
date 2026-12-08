@@ -27,9 +27,20 @@
   go,
   zot,
   zot-sbom,
+  zot-vex,
 }:
 
-dockerTools.buildImage {
+# The VEX must be about the binary in this image. Both come from the same
+# package set, so this only fails if an overlay ever hands this file a `zot`
+# other than the one `zot-vex` was built from -- and then every statement in
+# it would be about the wrong binary while still looking right.
+assert lib.assertMsg (zot-vex.binary == lib.getExe zot)
+  "zot-image: zot-vex analyses ${zot-vex.binary}, but the image ships ${lib.getExe zot}";
+
+# `passthru.vex`, so `nix build .#zot.vex` builds the document an image is
+# attested with. dockerTools.buildImage takes no `passthru`; extendDerivation
+# adds it without touching the derivation, so the image's hash is unchanged.
+lib.extendDerivation true { vex = zot-vex; } (dockerTools.buildImage {
   name = "zot";
   tag = "latest";
 
@@ -104,6 +115,32 @@ dockerTools.buildImage {
   meta = {
     image-format = "docker";
 
+    # The VEX argunix attests this image with: a document NEXT TO the image,
+    # never in it.
+    #
+    # It is not in `copyToRoot` like the SBOM because it changes with every
+    # snapshot of the vulnerability database while the binary stays the same.
+    # Inside the image it would move the digest daily -- a new push, a new
+    # rollout, a re-signature -- for no change in what runs. Next to it, a
+    # database bump changes only this document: argunix sees a different
+    # `out` for a digest it has already published and attests it again,
+    # without pushing the image.
+    #
+    # In `meta` because that is all argunix sees of a job: nix-eval-jobs
+    # reports meta, not passthru. Reading `drvPath` here instantiates the VEX
+    # derivation during evaluation, so argunix can realise it; `out` is known
+    # without building, which is what lets argunix tell "already attested"
+    # from "new" before doing any work. Neither affects the image's own hash:
+    # meta is not part of the derivation.
+    #
+    # Per slice: the arm64 entry names the VEX of the cross-compiled zot, and
+    # argunix attests each one to its own platform manifest.
+    image-vex = {
+      drv = zot-vex.drvPath;
+      out = "${zot-vex}/${zot-vex.cyclonedx}";
+      predicate-type = "https://cyclonedx.org/vex";
+    };
+
     # Publish as an OCI index even when only one system is listed below.
     #
     # Opt-in in argunix, and off by default, because the two shapes are not
@@ -154,4 +191,4 @@ dockerTools.buildImage {
       (lib.versions.majorMinor zot.version) # e.g. "2.1"
     ];
   };
-}
+})

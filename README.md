@@ -82,6 +82,12 @@ when its own job succeeds, and checks are separate top-level jobs.
 
 - `from scratch` plus `cacert`. No base OS, no shell -- `docker exec -it ... sh`
   will not work, by design, and `tests/image-structure.nix` pins it.
+- The SBOM is in the image (`/sboms/zot.json`, from `zot-sbom`), the VEX is
+  not. The VEX changes with every snapshot of the Go vulnerability database
+  while the binary stays the same; inside the image it would move the digest
+  daily. `meta.image-vex` points argunix at `zot-vex` instead, which attests it
+  to each platform manifest and attests again when only the database moved.
+  `nix build .#zot.vex` builds the same document locally.
 - `buildImage` rather than `buildLayeredImage`: the image has two components
   and the binary changes on every version bump, so layer-level pull caching
   saves at most the size of cacert against the mount overhead of more layers.
