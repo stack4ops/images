@@ -3,11 +3,11 @@
     "govulndb": {
       "flake": false,
       "locked": {
-        "lastModified": 1796673080,
-        "narHash": "sha256-qzsphjwnmjMrIBC2CNbSV0vBSRhA9RZJQa3c/nXd660=",
+        "lastModified": 1796741127,
+        "narHash": "sha256-+j13tJB9KXpT6G59+yrAK6nNvLGoXP5+E4uR+HwvBYc=",
         "owner": "stack4ops",
         "repo": "govulndb",
-        "rev": "826dfecec7bf4f08a2ae18dd3b78529553612bdf",
+        "rev": "cb61642c1e562973f21bdf229b72666c2ffbea9e",
         "type": "github"
       },
       "original": {
@@ -48,11 +48,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1796737093,
-        "narHash": "sha256-mkPsZ1hANqJllS7SWZgGOLbqkPCyvP/Z70FUaxzcAvc=",
+        "lastModified": 1796741781,
+        "narHash": "sha256-FQh1yWizsErD+Tp7lN63ZOc04YPxkK0MM+Wqr3TgVvE=",
         "owner": "stack4ops",
         "repo": "pkgs",
-        "rev": "cf2f71ef4a21af30391b79ad440c680e9862cf6a",
+        "rev": "78f534b2a53eb766dd6f11cb39a0456d94ed4437",
         "type": "github"
       },
       "original": {
